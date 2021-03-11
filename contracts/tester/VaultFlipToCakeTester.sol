@@ -82,7 +82,7 @@ contract VaultFlipToCakeTester is VaultController, IStrategy, RewardsDistributio
 
     /* ========== VIEWS ========== */
 
-    function totalSupply() external view returns (uint) {
+    function totalSupply() external view override returns (uint) {
         return _totalSupply;
     }
 
