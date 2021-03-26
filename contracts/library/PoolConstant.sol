@@ -36,7 +36,8 @@ pragma solidity ^0.6.12;
 library PoolConstant {
 
     enum PoolTypes {
-        BunnyStake, BunnyFlip, CakeStake, FlipToFlip, FlipToCake, Bunny, BunnyBNB, Liquidity
+        BunnyStake, BunnyFlip, CakeStake, FlipToFlip, FlipToCake, Bunny, BunnyBNB,
+        Liquidity, Venus
     }
 
     struct PoolInfoBSC {
@@ -46,11 +47,12 @@ library PoolConstant {
         uint available;
         uint apyPool;
         uint apyBunny;
+        uint apyBorrow;
         uint tvl;
-        uint pUSD;
-        uint pBNB;
+        uint utilized;
+        uint liquidity;
+        uint pBASE;
         uint pBUNNY;
-        uint pCAKE;
         uint depositedAt;
         uint feeDuration;
         uint feePercentage;
@@ -67,19 +69,5 @@ library PoolConstant {
         uint depositedAt;
         uint feeDuration;
         uint feePercentage;
-    }
-
-    struct LiquidityPoolInfo {
-        address pool;
-        uint balance;
-        uint principal;
-        uint holding;
-        uint apyPool;
-        uint apyBunny;
-        uint apyBorrow;
-        uint tvl;
-        uint utilized;
-        uint pBNB;
-        uint pBUNNY;
     }
 }
