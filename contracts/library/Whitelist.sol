@@ -32,10 +32,11 @@ pragma solidity ^0.6.12;
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 */
 
-import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import "@pancakeswap/pancake-swap-lib/contracts/access/Ownable.sol";
 
-contract Whitelist is OwnableUpgradeable {
-    mapping (address => bool) private _whitelist;
+
+contract Whitelist is Ownable {
+    mapping(address => bool) private _whitelist;
     bool private _disable;                      // default - false means whitelist feature is working on. if true no more use of whitelist
 
     event Whitelisted(address indexed _address, bool whitelist);
@@ -47,11 +48,7 @@ contract Whitelist is OwnableUpgradeable {
         _;
     }
 
-    function __Whitelist_init() internal initializer {
-        __Ownable_init();
-    }
-
-    function isWhitelist(address _address) public view returns(bool) {
+    function isWhitelist(address _address) public view returns (bool) {
         return _whitelist[_address];
     }
 
@@ -69,6 +66,4 @@ contract Whitelist is OwnableUpgradeable {
             emit EnableWhitelist();
         }
     }
-
-    uint256[49] private __gap;
 }
