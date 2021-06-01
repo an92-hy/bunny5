@@ -40,11 +40,13 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 
 import "../library/RewardsDistributionRecipientUpgradeable.sol";
+import {PoolConstant} from "../library/PoolConstant.sol";
+
 import "../interfaces/IStrategy.sol";
 import "../interfaces/IMasterChef.sol";
 import "../interfaces/IBunnyMinter.sol";
+
 import "./VaultController.sol";
-import {PoolConstant} from "../library/PoolConstant.sol";
 
 
 contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecipientUpgradeable, ReentrancyGuardUpgradeable {
@@ -74,7 +76,7 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
     mapping(address => uint) private _balances;
 
     uint public override pid;
-    mapping (address => uint) private _depositedAt;
+    mapping(address => uint) private _depositedAt;
 
     /* ========== MODIFIERS ========== */
 
@@ -95,17 +97,15 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
 
     /* ========== INITIALIZER ========== */
 
-    function initialize(uint _pid) external initializer {
-        (address _token,,,) = CAKE_MASTER_CHEF.poolInfo(_pid);
+    function initialize(uint _pid, address _token) external initializer {
         __VaultController_init(IBEP20(_token));
         __RewardsDistributionRecipient_init();
         __ReentrancyGuard_init();
 
-        _stakingToken.safeApprove(address(CAKE_MASTER_CHEF), uint(~0));
-
+        _stakingToken.safeApprove(address(CAKE_MASTER_CHEF), uint(- 1));
         pid = _pid;
 
-        rewardsDuration = 24 hours;
+        rewardsDuration = 4 hours;
 
         rewardsDistribution = msg.sender;
         setMinter(0x8cB88701790F650F273c8BB2Cc4c5f439cd65219);
@@ -146,7 +146,7 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
         return address(_rewardsToken);
     }
 
-    function priceShare() external view override returns(uint) {
+    function priceShare() external view override returns (uint) {
         return 1e18;
     }
 
@@ -174,18 +174,6 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
 
     /* ========== MUTATIVE FUNCTIONS ========== */
 
-    function _deposit(uint amount, address _to) private nonReentrant notPaused updateReward(_to) {
-        require(amount > 0, "VaultFlipToCake: amount must be greater than zero");
-        _totalSupply = _totalSupply.add(amount);
-        _balances[_to] = _balances[_to].add(amount);
-        _depositedAt[_to] = block.timestamp;
-        _stakingToken.safeTransferFrom(msg.sender, address(this), amount);
-        CAKE_MASTER_CHEF.deposit(pid, amount);
-        emit Deposited(_to, amount);
-
-        _harvest();
-    }
-
     function deposit(uint amount) override public {
         _deposit(amount, msg.sender);
     }
@@ -198,14 +186,14 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
         require(amount > 0, "VaultFlipToCake: amount must be greater than zero");
         _totalSupply = _totalSupply.sub(amount);
         _balances[msg.sender] = _balances[msg.sender].sub(amount);
-        CAKE_MASTER_CHEF.withdraw(pid, amount);
+        uint cakeHarvested = _withdrawStakingToken(amount);
         uint withdrawalFee;
         if (canMint()) {
             uint depositTimestamp = _depositedAt[msg.sender];
             withdrawalFee = _minter.withdrawalFee(amount, depositTimestamp);
             if (withdrawalFee > 0) {
                 uint performanceFee = withdrawalFee.div(100);
-                _minter.mintFor(address(_stakingToken), withdrawalFee.sub(performanceFee), performanceFee, msg.sender, depositTimestamp);
+                _minter.mintForV2(address(_stakingToken), withdrawalFee.sub(performanceFee), performanceFee, msg.sender, depositTimestamp);
                 amount = amount.sub(withdrawalFee);
             }
         }
@@ -213,7 +201,7 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
         _stakingToken.safeTransfer(msg.sender, amount);
         emit Withdrawn(msg.sender, amount, withdrawalFee);
 
-        _harvest();
+        _harvest(cakeHarvested);
     }
 
     function withdrawAll() external override {
@@ -228,13 +216,14 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
         uint reward = rewards[msg.sender];
         if (reward > 0) {
             rewards[msg.sender] = 0;
+            uint before = IBEP20(CAKE).balanceOf(address(this));
             _rewardsToken.withdraw(reward);
-            uint cakeBalance = IBEP20(CAKE).balanceOf(address(this));
+            uint cakeBalance = IBEP20(CAKE).balanceOf(address(this)).sub(before);
             uint performanceFee;
 
             if (canMint()) {
                 performanceFee = _minter.performanceFee(cakeBalance);
-                _minter.mintFor(CAKE, 0, performanceFee, msg.sender, _depositedAt[msg.sender]);
+                _minter.mintForV2(CAKE, 0, performanceFee, msg.sender, _depositedAt[msg.sender]);
             }
 
             IBEP20(CAKE).safeTransfer(msg.sender, cakeBalance.sub(performanceFee));
@@ -243,19 +232,8 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
     }
 
     function harvest() public override {
-        CAKE_MASTER_CHEF.withdraw(pid, 0);
-        _harvest();
-    }
-
-    function _harvest() private {
-        uint cakeAmount = IBEP20(CAKE).balanceOf(address(this));
-        uint _before = _rewardsToken.sharesOf(address(this));
-        _rewardsToken.deposit(cakeAmount);
-        uint amount = _rewardsToken.sharesOf(address(this)).sub(_before);
-        if (amount > 0) {
-            _notifyRewardAmount(amount);
-            emit Harvested(amount);
-        }
+        uint cakeHarvested = _withdrawStakingToken(0);
+        _harvest(cakeHarvested);
     }
 
     /* ========== RESTRICTED FUNCTIONS ========== */
@@ -264,7 +242,7 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
         VaultController.setMinter(newMinter);
         if (newMinter != address(0)) {
             IBEP20(CAKE).safeApprove(newMinter, 0);
-            IBEP20(CAKE).safeApprove(newMinter, uint(~0));
+            IBEP20(CAKE).safeApprove(newMinter, uint(- 1));
         }
     }
 
@@ -273,11 +251,53 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
 
         _rewardsToken = IStrategy(newRewardsToken);
         IBEP20(CAKE).safeApprove(newRewardsToken, 0);
-        IBEP20(CAKE).safeApprove(newRewardsToken, uint(~0));
+        IBEP20(CAKE).safeApprove(newRewardsToken, uint(- 1));
     }
 
     function notifyRewardAmount(uint reward) public override onlyRewardsDistribution {
         _notifyRewardAmount(reward);
+    }
+
+    function setRewardsDuration(uint _rewardsDuration) external onlyOwner {
+        require(periodFinish == 0 || block.timestamp > periodFinish, "VaultFlipToCake: reward duration can only be updated after the period ends");
+        rewardsDuration = _rewardsDuration;
+        emit RewardsDurationUpdated(rewardsDuration);
+    }
+
+    /* ========== PRIVATE FUNCTIONS ========== */
+
+    function _deposit(uint amount, address _to) private nonReentrant notPaused updateReward(_to) {
+        require(amount > 0, "VaultFlipToCake: amount must be greater than zero");
+        _totalSupply = _totalSupply.add(amount);
+        _balances[_to] = _balances[_to].add(amount);
+        _depositedAt[_to] = block.timestamp;
+        _stakingToken.safeTransferFrom(msg.sender, address(this), amount);
+        uint cakeHarvested = _depositStakingToken(amount);
+        emit Deposited(_to, amount);
+
+        _harvest(cakeHarvested);
+    }
+
+    function _depositStakingToken(uint amount) private returns (uint cakeHarvested) {
+        uint before = IBEP20(CAKE).balanceOf(address(this));
+        CAKE_MASTER_CHEF.deposit(pid, amount);
+        cakeHarvested = IBEP20(CAKE).balanceOf(address(this)).sub(before);
+    }
+
+    function _withdrawStakingToken(uint amount) private returns (uint cakeHarvested) {
+        uint before = IBEP20(CAKE).balanceOf(address(this));
+        CAKE_MASTER_CHEF.withdraw(pid, amount);
+        cakeHarvested = IBEP20(CAKE).balanceOf(address(this)).sub(before);
+    }
+
+    function _harvest(uint cakeAmount) private {
+        uint _before = _rewardsToken.sharesOf(address(this));
+        _rewardsToken.deposit(cakeAmount);
+        uint amount = _rewardsToken.sharesOf(address(this)).sub(_before);
+        if (amount > 0) {
+            _notifyRewardAmount(amount);
+            emit Harvested(amount);
+        }
     }
 
     function _notifyRewardAmount(uint reward) private updateReward(address(0)) {
@@ -301,16 +321,12 @@ contract VaultFlipToCake is VaultController, IStrategy, RewardsDistributionRecip
         emit RewardAdded(reward);
     }
 
-    function setRewardsDuration(uint _rewardsDuration) external onlyOwner {
-        require(periodFinish == 0 || block.timestamp > periodFinish, "VaultFlipToCake: reward duration can only be updated after the period ends");
-        rewardsDuration = _rewardsDuration;
-        emit RewardsDurationUpdated(rewardsDuration);
-    }
-
     /* ========== SALVAGE PURPOSE ONLY ========== */
 
+    // @dev rewardToken(CAKE) must not remain balance in this contract. So dev should be able to salvage reward token transferred by mistake.
     function recoverToken(address tokenAddress, uint tokenAmount) external override onlyOwner {
-        require(tokenAddress != address(_stakingToken) && tokenAddress != _rewardsToken.stakingToken(), "VaultFlipToCake: cannot recover underlying token");
+        require(tokenAddress != address(_stakingToken), "VaultFlipToCake: cannot recover underlying token");
+
         IBEP20(tokenAddress).safeTransfer(owner(), tokenAmount);
         emit Recovered(tokenAddress, tokenAmount);
     }

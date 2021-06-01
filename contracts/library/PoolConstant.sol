@@ -41,10 +41,11 @@ library PoolConstant {
         CakeStake, FlipToFlip, FlipToCake,
         Bunny, // no perf fee
         BunnyBNB,
-        Venus
+        Venus,
+        Collateral
     }
 
-    struct PoolInfoBSC {
+    struct PoolInfo {
         address pool;
         uint balance;
         uint principal;
@@ -57,18 +58,12 @@ library PoolConstant {
         uint depositedAt;
         uint feeDuration;
         uint feePercentage;
+        uint portfolio;
     }
 
-    struct PoolInfoETH {
+    struct RelayInfo {
         address pool;
-        uint collateralETH;
-        uint collateralBSC;
-        uint bnbDebt;
-        uint leverage;
-        uint tvl;
-        uint updatedAt;
-        uint depositedAt;
-        uint feeDuration;
-        uint feePercentage;
+        uint balanceInUSD;
+        uint debtInUSD;
     }
 }
