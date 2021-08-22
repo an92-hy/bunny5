@@ -31,34 +31,27 @@ pragma experimental ABIEncoderV2;
 * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+* SOFTWARE.
 */
 
-import "../library/PoolConstant.sol";
-import "./IVaultController.sol";
+import "./IStrategyCompact.sol";
 
-interface IStrategy is IVaultController {
-    function deposit(uint _amount) external;
-    function depositAll() external;
-    function withdraw(uint _amount) external;    // BUNNY STAKING POOL ONLY
-    function withdrawAll() external;
-    function getReward() external;                  // BUNNY STAKING POOL ONLY
-    function harvest() external;
+interface IStrategy is IStrategyCompact {
 
-    function totalSupply() external view returns (uint);
-    function balance() external view returns (uint);
-    function balanceOf(address account) external view returns (uint);
+    // rewardsToken
     function sharesOf(address account) external view returns (uint);
-    function principalOf(address account) external view returns (uint);
-    function earned(address account) external view returns (uint);
-    function withdrawableBalanceOf(address account) external view returns (uint);   // BUNNY STAKING POOL ONLY
-    function priceShare() external view returns (uint);
+    function deposit(uint _amount) external;
+    function withdraw(uint _amount) external;
 
-    /* ========== Strategy Information ========== */
+    /* ========== Interface ========== */
 
+    function depositAll() external;
+    function withdrawAll() external;
+    function getReward() external;
+    function harvest() external;
     function pid() external view returns (uint);
+    function totalSupply() external view returns (uint);
     function poolType() external view returns (PoolConstant.PoolTypes);
-    function depositedAt(address account) external view returns (uint);
-    function rewardsToken() external view returns (address);
 
     event Deposited(address indexed user, uint amount);
     event Withdrawn(address indexed user, uint amount, uint withdrawalFee);
