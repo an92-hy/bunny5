@@ -48,7 +48,7 @@ library PoolConstant {
         FlipToReward,
         BunnyV2,
         Qubit,
-        bQBT
+        bQBT, flipToQBT
     }
 
     struct PoolInfo {
